@@ -13,25 +13,49 @@ its own demotion off a dashboard it no longer controls.
 """
 
 import os
+import unicodedata
 
+MIN_CHARS = 1
 MAX_CHARS = 160
+# Gate recap (checked in validate_entry below):
+#   * exactly one line, no trailing newline in the entry itself
+#   * 1-160 characters after stripping surrounding whitespace
+#   * valid UTF-8, no control characters, no double spaces
+#   * status-update voice: opens with the day-three subject and
+#     ends on the punch word, so the joke lands in one read
 ENTRY = (
     "Day three status: my five-minute task now sends me status "
     "updates, and apparently I'm the blocker."
 )
 
 
-def entry_text() -> str:
-    text = ENTRY.strip()
-    assert "\n" not in text, "one line only"
-    assert 1 <= len(text) <= MAX_CHARS, len(text)
+def validate_entry(text: str) -> str:
+    """Return text unchanged if it satisfies every gate rule.
+
+    Kept separate from entry_text() so the checks read as a spec:
+    one line, length inside the 1-160 character gate, clean UTF-8
+    with no control characters, and the selected line's voice and
+    punchline intact. Any failure is a bug in this file, not data,
+    so assertions (not exceptions for callers) are the right tool.
+    """
+    assert text == text.strip(), "no surrounding whitespace"
+    assert "\n" not in text and "\r" not in text, "one line only"
+    assert MIN_CHARS <= len(text) <= MAX_CHARS, len(text)
+    assert text.encode("utf-8").decode("utf-8") == text, "UTF-8 round-trip"
+    assert not any(
+        unicodedata.category(char) == "Cc" for char in text
+    ), "no control characters"
+    assert "  " not in text and "\t" not in text, "single spaces only"
     # Judge criterion 1: the subject must be unmistakable.
     assert text.startswith("Day three status:"), "status update voice"
     assert "five-minute task" in text, "the five-minute task is named"
+    assert "status updates" in text, "the role reversal is explicit"
     assert text.endswith("I'm the blocker."), "punch word lands last"
-    assert text.encode("utf-8").decode("utf-8") == text, "UTF-8 round-trip"
-    assert text == text.strip() and "  " not in text, "no stray whitespace"
     return text
+
+
+def entry_text() -> str:
+    return validate_entry(ENTRY.strip())
 
 
 def output_dir() -> str:
